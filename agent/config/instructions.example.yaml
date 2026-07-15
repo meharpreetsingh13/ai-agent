@@ -1,0 +1,100 @@
+# =============================================================================
+# INSTRUCTION SETS — this is the file you edit to tell the agent what to do.
+# Each instruction_set = one "kind of note" (e.g. new patient visit, follow-up,
+# annual physical). The agent only ever touches fields you list here — it will
+# never invent a field or write somewhere you didn't name. Nothing outside
+# the "fields" list is ever touched.
+# =============================================================================
+
+instruction_sets:
+
+  - id: soap_new_patient_visit
+    description: "Standard SOAP note for a new patient office visit"
+
+    # When should this instruction set be offered? You can trigger manually
+    # (`python main.py run soap_new_patient_visit`) or match on window title
+    # if you want the agent to auto-suggest the right template.
+    trigger:
+      window_title_contains: "Progress Note"
+
+    # Where does the raw material come from?
+    #   transcript   -> path to a text/audio transcript file
+    #   intake_form  -> structured JSON from a patient intake form
+    #   fhir_pull    -> pulled live from eCW FHIR API (read-only, safe)
+    source:
+      type: transcript
+      combine_with_fhir_context: true   # also pulls problem list/meds/allergies to ground the draft
+
+    # Approval mode:
+    #   full_batch -> one review screen, approve/reject the whole note at once
+    #   per_field  -> step through field by field (slower, safer for new templates)
+    approval:
+      mode: full_batch
+      require_explicit_click: true   # no auto-timeout / auto-approve, ever
+
+    fields:
+      - field_id: chief_complaint
+        label: "Chief Complaint"
+        required: true
+        locator:
+          # pick ONE backend depending on how you access eCW — see README
+          backend: screen_coordinate     # screen_coordinate | dom_selector | accessibility_name
+          calibration_key: cc_field      # set by calibrate.py, see README
+        fill_strategy: llm_extract
+        prompt_hint: >
+          One sentence, patient's own words if possible. Do not infer a
+          diagnosis here — this is the reason for visit, not the assessment.
+        max_words: 25
+
+      - field_id: hpi
+        label: "History of Present Illness"
+        required: true
+        locator:
+          backend: screen_coordinate
+          calibration_key: hpi_field
+        fill_strategy: llm_extract
+        prompt_hint: >
+          Standard OLDCARTS structure (Onset, Location, Duration, Character,
+          Aggravating/relieving factors, Radiation, Timing, Severity).
+          Only include what was actually said — do not fill gaps with
+          typical/expected findings.
+        max_words: 150
+
+      - field_id: ros
+        label: "Review of Systems"
+        required: false
+        locator:
+          backend: screen_coordinate
+          calibration_key: ros_field
+        fill_strategy: llm_extract
+        prompt_hint: >
+          List only systems explicitly discussed as positive or negative.
+          Do NOT mark a system negative unless it was actually asked about —
+          leave unmentioned systems blank rather than assuming "negative."
+
+      - field_id: assessment_plan
+        label: "Assessment & Plan"
+        required: true
+        locator:
+          backend: screen_coordinate
+          calibration_key: ap_field
+        fill_strategy: llm_extract
+        prompt_hint: >
+          Numbered list, one line per problem: diagnosis/impression, then
+          plan. This field carries the most clinical/legal weight — flag
+          low_confidence if the transcript is ambiguous about a diagnosis
+          rather than guessing.
+        flags_low_confidence: true
+
+    # Actions that happen ONLY after the human clicks approve, and only for
+    # fields that were individually approved (per_field mode) or the whole
+    # set (full_batch mode).
+    post_actions:
+      - action: click
+        locator: { backend: screen_coordinate, calibration_key: save_draft_button }
+        condition: after_approval
+        note: "Saves as DRAFT, never final-signs — sign-off stays manual."
+
+  # Add more instruction sets below as you need them, e.g.:
+  # - id: annual_physical
+  # - id: follow_up_visit

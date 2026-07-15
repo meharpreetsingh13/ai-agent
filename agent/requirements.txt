@@ -1,0 +1,17 @@
+# Core
+pyyaml>=6.0
+flask>=3.0
+anthropic>=0.40.0
+python-dotenv>=1.0
+
+# Screen automation backend (Citrix / native desktop, pixel-based)
+pyautogui>=0.9.54
+pillow>=10.0
+pytesseract>=0.3.10        # OCR verification before typing (requires system tesseract-ocr)
+mss>=9.0                   # fast screenshots
+
+# Native Windows accessibility backend (only if eCW is a local, non-Citrix desktop app)
+pywinauto>=0.6.8; sys_platform == "win32"
+
+# Browser backend (only if eCW is accessed via the web app, not desktop/Citrix)
+playwright>=1.45
